@@ -258,6 +258,19 @@ td.tu { font-weight: 600; color: var(--accent-text); }
 .gtot { text-align: right; white-space: nowrap; display: flex; align-items: baseline; gap: 4px; }
 .gtot b { font-size: 21px; font-weight: 600; line-height: 1.1; color: var(--accent-text); }
 .gtot small { font-size: 12px; color: var(--ink-3); }
+/* การ์ดสรุปยอดขาย (ตัน) แยก 6 กลุ่มหลัก — ใช้ทั้งหน้าภาพรวมและหน้ารายการสินค้า */
+.sold { display: flex; flex-direction: column; gap: 8px; }
+.sold-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; }
+.sold-h h2 { font-size: 16px; }
+.sold-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.sc { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--blue); border-radius: 12px; padding: 12px 14px 11px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc.tot { border-top-color: var(--accent); }
+.sc .k { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.sc .v { font-size: 28px; font-weight: 600; line-height: 1.15; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.sc .v small { font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.sc.tot .v { color: var(--accent-text); }
+.sc.nil .v { color: var(--ink-3); }
+@media (max-width: 640px) { .sold-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc.tot { grid-column: 1 / -1; } .sc .v { font-size: 24px; } }
 .gitems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .gi { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 10px; padding: 9px 0; border-top: 1px dashed var(--line); align-items: start; }
 .gi:first-child { border-top: 0; }
@@ -758,6 +771,7 @@ var Core = (function () {
   function windowYms(ym, basis, doDocs, start) {
     var list = [], k;
     if (basis === 'month') list = [ym];
+    else if (basis === 'all') list = Object.keys(doDocs).sort();
     else if (basis === 'ytd') { for (k = 1; k <= +ym.slice(5, 7); k++) list.push(ym.slice(0, 4) + '-' + pad(k)); }
     else { var n = basis === 'r6' ? 6 : 3; for (k = n - 1; k >= 0; k--) list.push(addMonths(ym, -k)); }
     if (start) list = list.filter(function (x) { return x >= start; });
@@ -1000,7 +1014,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     items: { q: '', sort: 'default', min: '', limit: 40, edit: null, g: '' }, bs: { n: 5 }, confirmDel: null, stockSeq: 0,
     bk: { msgs: [], restore: null, confirm: false, busy: false, t: 0 }, ymAuto: true
   };
-  var BS_N = [3, 5, 10];
+  var BS_N = [5, 10];
   try { var pf = JSON.parse(localStorage.getItem('st-prefs') || '{}'); if (BASIS[pf.basis]) S.basis = pf.basis; if (pf.scope === 'main' || pf.scope === 'all') S.scope = pf.scope; if (BS_N.indexOf(pf.bsn) >= 0) S.bs.n = pf.bsn; } catch (e) { }
   function savePrefs() { try { localStorage.setItem('st-prefs', JSON.stringify({ basis: S.basis, scope: S.scope, bsn: S.bs.n })); } catch (e) { } }
 
@@ -1199,12 +1213,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
 
   /* ----- overview ----- */
   /* ปุ่มเลือกเดือน 12 ปุ่ม (จุดสี = มีข้อมูล D/O / สต๊อก) ใช้ร่วมกันทั้งหน้าภาพรวมและแผงสินค้าขายดี — คลิกแล้วเปลี่ยนเดือนที่เลือกทั้งแดชบอร์ด */
-  function monthChips() {
+  function monthChips(needStock, noSel) {
     var Y = S.ym ? S.ym.slice(0, 4) : String(new Date().getFullYear());
     var h = '<div class="months" role="group" aria-label="เลือกเดือน">';
     for (var m = 1; m <= 12; m++) {
       var ym = C.ymOf(+Y, m), hd = !!S.doDocs[ym], hs = !!S.stockDocs[ym];
-      h += '<button class="mo" data-ym="' + ym + '" aria-pressed="' + (ym === S.ym) + '"' + ((hd || hs) ? '' : ' disabled') + ' title="' + C.TH_MONTH_FULL[m - 1] + ' · D/O ' + (hd ? 'มี' : 'ไม่มี') + ' · สต๊อก ' + (hs ? 'มี' : 'ไม่มี') + '"><span>' + C.TH_MONTHS[m - 1] + '</span><span class="pips"><i class="pip do' + (hd ? ' on' : '') + '"></i><i class="pip st' + (hs ? ' on' : '') + '"></i></span></button>';
+      h += '<button class="mo" data-ym="' + ym + '" aria-pressed="' + (!noSel && ym === S.ym) + '"' + ((needStock ? hs : (hd || hs)) ? '' : ' disabled') + ' title="' + C.TH_MONTH_FULL[m - 1] + ' · D/O ' + (hd ? 'มี' : 'ไม่มี') + ' · สต๊อก ' + (hs ? 'มี' : 'ไม่มี') + '"><span>' + C.TH_MONTHS[m - 1] + '</span><span class="pips"><i class="pip do' + (hd ? ' on' : '') + '"></i><i class="pip st' + (hs ? ' on' : '') + '"></i></span></button>';
     }
     return h + '</div>';
   }
@@ -1241,6 +1255,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     return '<span class="tag">ปกติ</span>';
   }
 
+  /* การ์ดสรุปยอดขาย: น้ำหนัก D/O ที่จัดส่งแล้ว (ตัน) แยก 6 กลุ่มหลัก ตามเดือน/ช่วงที่เลือก — แสดงเฉพาะตัวเลขตัน ใช้ทั้งหน้าภาพรวมและหน้ารายการสินค้า */
+  function soldCards(ym, basis) {
+    ym = ym || S.ym; basis = basis || S.basis;
+    if (!ym) return '';
+    var isM = basis === 'month', m = C.monthMetrics(core(), ym, basis, MAIN), key = isM ? 'doKg' : 'winDoKg';
+    var pre = isM ? '' : basis === 'ytd' ? 'สะสม ' : basis === 'all' ? 'รวมทุกเดือน · ' : 'รวม ' + m.windowYms.length + ' เดือน · ';
+    var rng = isM ? C.ymLabel(ym) : pre + rangeLabel(m.windowYms) + ' ' + (+ym.slice(0, 4) + 543);
+    function card(label, kg, cls) {
+      return '<div class="sc' + (cls ? ' ' + cls : '') + (kg == null ? ' nil' : '') + '"><div class="k">' + label + '</div><div class="v num">' + (kg == null ? '–' : tonTxt(kg)) + '<small>ตัน</small></div></div>';
+    }
+    var h = '<div class="sold"><div class="sold-h"><h2>ยอดขาย (ตัน) · 6 กลุ่มหลัก</h2><span class="hint">น้ำหนัก D/O ที่จัดส่งแล้ว · ' + esc(rng) + '</span></div><div class="sold-grid">';
+    h += card('รวม 6 กลุ่ม', m.total[key], 'tot');
+    m.rows.slice().sort(function (a, b) { return (b[key] || 0) - (a[key] || 0); }).forEach(function (r) { h += card(esc(gname(r.g)), r[key]); });   /* เรียงตันมาก → น้อย */
+    return h + '</div></div>';
+  }
   function renderOverview() {
     renderControls();
     var body = $('#ov-body');
@@ -1264,13 +1293,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     if (isM) h += kpi('D/O ÷ สต๊อก', T.turns != null ? nf(T.turns, 2) : '–', 'เท่า', dlt(T.turns, P && P.turns, 'abs'));
     else h += kpi('D/O ÷ สต๊อก', T.winTurns != null ? nf(T.winTurns, 2) : '–', 'เท่า', '<span class="muted">D/O ' + rng + ' ÷ สต๊อก ' + C.monthShort(S.ym) + '</span>');
     h += '</div>';
+    h += soldCards();
     /* แถวบน: Day IC รายเดือน (รวม) + กราฟย่อยรายกลุ่ม เต็มความกว้าง */
-    h += '<div class="panel hero"><div class="ph"><h2>Day IC รายเดือน</h2><span class="hint">Day IC = สต๊อกที่มีพอขายได้กี่วัน · ต่ำหรือสูงเกินเกณฑ์ = เฝ้าระวัง · คลิกที่กราฟเพื่อเลือกเดือน</span></div><div class="trend-key" id="lg-trend"></div><div class="sec-t"><h3 id="tt-total"></h3><span class="hint">ทุกเดือนที่มีข้อมูล</span></div><div class="chart" id="ch-trend"></div><div class="sec-t"><h3>แยกรายกลุ่ม</h3><span class="hint" id="tt-mini"></span></div><div class="trend-grid" id="ch-minis"></div></div>';
-    /* แถวคู่: D/O และสต๊อก รายเดือน + Day IC เฉลี่ยรายกลุ่ม อยู่แถวเดียวกัน โครงการ์ดเหมือนกัน (หัวข้อ → คำอธิบาย → แถบสี → หัวข้อย่อย → กราฟ) */
-    h += '<div class="heroC">';
-    h += '<div class="panel hero"><div class="ph"><h2>D/O และสต๊อก รายเดือน (ตัน)</h2><span class="hint">เทียบยอดจัดส่ง (D/O) กับสต๊อกสิ้นเดือนของแต่ละเดือน</span></div><div class="trend-key" id="lg-bars"><span class="k"><i class="kd" style="background:var(--do)"></i>D/O</span><span class="k"><i class="kd" style="background:var(--stk)"></i>สต๊อกสิ้นเดือน</span></div><div class="sec-t"><h3>เทียบรายเดือน</h3><span class="hint">หน่วย: ตัน</span></div><div class="chart" id="ch-bars"></div></div>';
-    h += '<div class="panel hero"><div class="ph"><h2>' + (A ? 'Day IC เฉลี่ยรายกลุ่ม · ' + rangeLabel(A.yms) + ' ' + (+S.ym.slice(0, 4) + 543) : 'Day IC รายกลุ่ม · ' + C.ymLabel(S.ym)) + '</h2><span class="hint">เปรียบเทียบแต่ละกลุ่มสินค้าในช่วงที่เลือก</span></div><div class="trend-key" id="lg-groups"></div><div class="sec-t"><h3>จัดอันดับรายกลุ่ม</h3><span class="hint">เรียงจากต่ำสุด</span></div><div class="chart" id="ch-groups"></div></div>';
-    h += '</div>';
+    h += '<div class="panel hero"><div class="ph"><h2>Day IC รายเดือน</h2><span class="hint">Day IC = สต๊อกที่มีพอขายได้กี่วัน · ต่ำหรือสูงเกินเกณฑ์ = เฝ้าระวัง · คลิกที่กราฟเพื่อเลือกเดือน</span></div><div class="trend-key" id="lg-trend"></div><div class="sec-t"><h3 id="tt-total"></h3><span class="hint">ทุกเดือนที่มีข้อมูล</span></div><div class="chart" id="ch-trend"></div></div>';
     h += '<div class="panel"><div class="ph"><h2>ตาราง Stock Turnover · ' + C.ymLabel(S.ym) + '</h2><span class="hint">' + BASIS[S.basis] + (S.basis === 'month' ? '' : ' (' + rangeLabel(cur.windowYms) + ')') + (A ? ' · Day IC เฉลี่ยของ ' + A.total.n + ' เดือน' : ' · เทียบกับ ' + C.ymLabel(prevYm)) + '</span></div><div class="scroll" id="tbl-main"></div></div>';
     h += '<div class="panel"><div class="ph"><h2>Day IC รายกลุ่ม × เดือน</h2><span class="hint">คลิกชื่อเดือนเพื่อดูเดือนนั้น · ส้ม ▼ = ต่ำกว่าเกณฑ์ · เหลือง ▲ = สูงกว่าเกณฑ์</span></div><div class="scroll" id="tbl-matrix"></div></div>';
     h += '<div class="row"><button class="btn" data-act="export">ส่งออกตารางเป็น Excel</button><span class="hint">ไฟล์รูปแบบเดียวกับรายงาน Turn Over เดิม (หน่วย กก.)</span></div>';
@@ -1346,17 +1371,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     trendChart($('#ch-trend'), cats, tv, { name: 'รวม ' + groups.length + ' กลุ่ม', H: HERO_H, ymax: niceTop(Math.max(tmax, hi * 1.12)), sel: selI, bg: 'var(--surface)', labels: 'ext' });
     var keyBase = '<span class="k"><i class="kd" style="background:var(--blue)"></i>อยู่ในเกณฑ์</span><span class="k"><i class="kd" style="background:var(--hi)"></i>▼ ต่ำกว่า ' + nf(lo, 1) + ' วัน</span><span class="k"><i class="kd" style="background:var(--lo)"></i>▲ สูงกว่า ' + nf(hi, 1) + ' วัน</span>';
     $('#lg-trend').innerHTML = keyBase + '<span class="k"><i class="kl"></i><i class="kl h"></i>เส้นเกณฑ์เฝ้าระวัง</span><span class="k"><i class="kr"></i>เดือนที่เลือก</span>';
-    if ($('#lg-groups')) $('#lg-groups').innerHTML = keyBase;   /* เส้นเกณฑ์ในกราฟแท่งมีป้ายกำกับบนกราฟอยู่แล้ว */
-    if (groups.length <= 12) { var yM = drawMinis($('#ch-minis'), groups, mm, cats, selI); $('#tt-mini').textContent = 'สเกลเท่ากันทุกกลุ่ม (0–' + nf(yM, 0) + ' วัน)'; }
-    else { $('#ch-minis').innerHTML = '<div class="hint">เลือกไม่เกิน 12 กลุ่มเพื่อดูกราฟรายกลุ่ม</div>'; $('#tt-mini').textContent = ''; }
-    /* bars */
-    barChart($('#ch-bars'), yms.map(function (ym, i) { return { label: C.monthShort(ym), full: C.ymLabel(ym), a: tn(mm[i].total.doKg), b: tn(mm[i].total.stockKg) }; }));
-    /* groups */
-    var avgOf = {}; if (A) A.rows.forEach(function (a) { avgOf[a.g] = a.avg; });
-    var rows = cur.rows.filter(function (r) { return (A ? avgOf[r.g] : r.dayIC) != null; }).map(function (r) { return { name: gname(r.g), v: A ? avgOf[r.g] : r.dayIC, vLbl: A ? 'Day IC เฉลี่ย' : 'Day IC', curTxt: A ? 'Day IC ' + C.monthShort(S.ym) : '', cur: r.dayIC, g: r.g, stock: r.stockKg, doKg: S.basis === 'month' ? r.doKg : r.winDoKg, doLbl: S.basis === 'month' ? 'D/O เดือนนี้' : 'D/O ' + rangeLabel(cur.windowYms) }; });
-    var noDo = cur.rows.filter(function (r) { return (A ? avgOf[r.g] : r.dayIC) == null && r.stockKg > 0; });
-    rows.sort(function (a, b) { return a.v - b.v; });
-    hbarChart($('#ch-groups'), rows, noDo);
   }
 
   /* ---- trend: one headline chart for the total + one small chart per group (shared scale) ---- */
@@ -1487,64 +1501,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     return ymax;
   }
 
-  function barChart(host, cats) {
-    var W = Math.max(300, host.clientWidth || 500), H = HERO_H + 2, mg = { t: 12, r: 8, b: 28, l: 44 }, n = cats.length;   /* สูงเท่ากราฟแท่งแนวนอนที่อยู่ข้างกัน */
-    var iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, mx = 0;
-    cats.forEach(function (c) { if (c.a > mx) mx = c.a; if (c.b > mx) mx = c.b; });
-    var ax = axis(mx || 1), band = iw / Math.max(n, 1), bw = Math.max(4, Math.min(band > 90 ? 34 : 22, (band - 8) / 2 - 1));
-    var Yp = function (v) { return mg.t + ih - v / ax.max * ih; };
-    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="กราฟแท่ง D/O และสต๊อกรายเดือน">';
-    ax.ticks.forEach(function (t) { s += '<line class="grid" x1="' + mg.l + '" x2="' + (W - mg.r) + '" y1="' + Yp(t) + '" y2="' + Yp(t) + '"/><text class="ax" x="' + (mg.l - 8) + '" y="' + (Yp(t) + 4) + '" text-anchor="end">' + nf(t, 0) + '</text>'; });
-    var skip = band < 30 ? 2 : 1;
-    cats.forEach(function (c, i) {
-      var cx = mg.l + band * i + band / 2;
-      if (c.a != null) s += '<path d="' + barTop(cx - bw - 1, Yp(c.a), bw, Yp(0) - Yp(c.a), 4) + '" style="fill:var(--do)"/>';
-      if (c.b != null) s += '<path d="' + barTop(cx + 1, Yp(c.b), bw, Yp(0) - Yp(c.b), 4) + '" style="fill:var(--stk)"/>';
-      if (i % skip === 0) s += '<text class="ax" x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle">' + c.label + '</text>';
-      s += '<rect class="hb" data-i="' + i + '" x="' + (mg.l + band * i) + '" y="' + mg.t + '" width="' + band + '" height="' + ih + '" fill="transparent"/>';
-    });
-    s += '<line class="base" x1="' + mg.l + '" x2="' + (W - mg.r) + '" y1="' + Yp(0) + '" y2="' + Yp(0) + '"/></svg><div class="tip" style="display:none"></div>';
-    host.innerHTML = s;
-    var tip = $('.tip', host), svg = $('svg', host);
-    $$('.hb', host).forEach(function (r) {
-      function show(ev) {
-        var c = cats[+r.getAttribute('data-i')], b = svg.getBoundingClientRect();
-        tip.innerHTML = '<b class="t">' + c.full + '</b><div class="r"><span><i class="sw" style="background:var(--do)"></i>D/O</span><b class="num">' + nf(c.a, 1) + ' ตัน</b></div><div class="r"><span><i class="sw" style="background:var(--stk)"></i>สต๊อก</span><b class="num">' + nf(c.b, 1) + ' ตัน</b></div>';
-        tip.style.display = ''; tipPos(host, tip, ev.clientX - b.left, ev.clientY - b.top);
-      }
-      r.addEventListener('pointermove', show); r.addEventListener('pointerdown', show); r.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
-    });
-  }
-
-  function hbarChart(host, rows, noDo) {
-    if (!rows.length) { host.innerHTML = '<div class="muted" style="padding:20px 0">เดือนนี้ยังคำนวณ Day IC รายกลุ่มไม่ได้ (ต้องมีทั้ง D/O และสต๊อก)</div>'; return; }
-    /* ความสูงแถวปรับให้กราฟรวมสูงใกล้เคียงกราฟเส้น Day IC รายเดือน (240px) ที่อยู่ข้างกัน: 6 กลุ่ม → ~36px/แถว, กลุ่มมากขึ้นลดลงถึง 30px */
-    var W = Math.max(300, host.clientWidth || 500), rh = Math.max(30, Math.min(44, Math.round((HERO_H - 26) / rows.length))), H = rows.length * rh + 26, nameW = Math.min(150, W * 0.36), valW = 62;
-    var mx = Math.max(S.cfg.warnHigh * 1.05, Math.max.apply(null, rows.map(function (r) { return r.v; })), 1), ax = axis(mx), x0 = nameW + 8, bw = W - x0 - valW;
-    var X = function (v) { return x0 + v / ax.max * bw; };
-    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="กราฟแท่งแนวนอน Day IC รายกลุ่ม">';
-    s += '<line x1="' + X(S.cfg.warnLow) + '" x2="' + X(S.cfg.warnLow) + '" y1="0" y2="' + (H - 18) + '" stroke="var(--hi)" stroke-dasharray="5 4"/><text class="ax" x="' + (X(S.cfg.warnLow) + 4) + '" y="' + (H - 4) + '" text-anchor="end">▼ ต่ำ ' + nf(S.cfg.warnLow, 1) + '</text>';
-    s += '<line x1="' + X(S.cfg.warnHigh) + '" x2="' + X(S.cfg.warnHigh) + '" y1="0" y2="' + (H - 18) + '" stroke="var(--lo)" stroke-dasharray="5 4"/><text class="ax" x="' + (X(S.cfg.warnHigh) - 4) + '" y="' + (H - 4) + '" text-anchor="start">▲ สูง ' + nf(S.cfg.warnHigh, 1) + '</text>';
-    rows.forEach(function (r, i) {
-      var y = 6 + i * rh, bt = y + (rh - 16) / 2, st = stateOf(r.v), col = st ? stColor(st) : 'var(--ok)';   /* แท่งหนา 16px กึ่งกลางแถว */
-      s += '<text class="axl" x="' + nameW + '" y="' + (bt + 12) + '" text-anchor="end">' + esc(r.name.length > 16 ? r.name.slice(0, 15) + '…' : r.name) + '</text>';
-      s += '<path d="M' + x0 + ',' + bt + 'H' + Math.max(x0 + 2, X(r.v) - 4) + 'Q' + X(r.v) + ',' + bt + ' ' + X(r.v) + ',' + (bt + 4) + 'V' + (bt + 12) + 'Q' + X(r.v) + ',' + (bt + 16) + ' ' + Math.max(x0 + 2, X(r.v) - 4) + ',' + (bt + 16) + 'H' + x0 + 'Z" style="fill:' + col + '"/>';
-      s += '<text class="axl num" x="' + (X(r.v) + 6) + '" y="' + (bt + 12.5) + '" style="paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round">' + nf(r.v, 2) + (st === 'lo' ? ' ▼' : st === 'hi' ? ' ▲' : '') + '</text>';
-      s += '<rect class="hb" data-i="' + i + '" x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="transparent"/>';
-    });
-    s += '</svg><div class="tip" style="display:none"></div>';
-    host.innerHTML = s + (noDo.length ? '<div class="hint" style="margin-top:6px">ไม่มี D/O ในช่วงนี้: ' + noDo.map(function (r) { return esc(gname(r.g)); }).join(', ') + '</div>' : '');
-    var tip = $('.tip', host), svg = $('svg', host);
-    $$('.hb', host).forEach(function (r) {
-      function show(ev) {
-        var d = rows[+r.getAttribute('data-i')], b = svg.getBoundingClientRect();
-        tip.innerHTML = '<b class="t">' + esc(d.name) + ' <span class="muted">' + d.g + '</span></b><div class="r"><span>' + d.vLbl + '</span><b class="num">' + nf(d.v, 2) + ' วัน</b></div>' + (d.curTxt ? '<div class="r"><span>' + d.curTxt + '</span><b class="num">' + (d.cur == null ? '–' : nf(d.cur, 2) + ' วัน') + '</b></div>' : '') + '<div class="r"><span>สต๊อก</span><b class="num">' + nf(tn(d.stock), 1) + ' ตัน</b></div><div class="r"><span>' + esc(d.doLbl) + '</span><b class="num">' + nf(tn(d.doKg), 1) + ' ตัน</b></div>';
-        tip.style.display = ''; tipPos(host, tip, ev.clientX - b.left, ev.clientY - b.top);
-      }
-      r.addEventListener('pointermove', show); r.addEventListener('pointerdown', show); r.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
-    });
-  }
-
   /* ---------- items ---------- */
   /* ชื่อสินค้าแสดงเป็นข้อความเหมือนกันทุกแถว; แถวที่ไม่มีชื่อ/พิมพ์ชื่อเองมีปุ่มเล็กๆ ให้เพิ่ม/แก้ชื่อ (เฉพาะคนที่เขียนได้) */
   function nameCell(x, canEdit) {
@@ -1555,8 +1511,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
   }
   /* การ์ด Fast Movers / Dead Stock (คำนวณเป็นชิ้น ตามช่วงที่เลือกใน "Qty/Day คิดจาก") */
   var FM_MIN = 3, FM_SHOW = 50, DEAD_SHOW = 100;
-  function moverCards(gs) {
-    var mv = C.moverMetrics(core(), S.ym, S.basis, gs, undefined, FM_MIN), n = mv.windowYms.length, rng = rangeLabel(mv.windowYms), cur = C.monthShort(S.ym);
+  function moverCards(gs, ym, basis) {
+    ym = ym || S.ym; basis = basis || S.basis;
+    var mv = C.moverMetrics(core(), ym, basis, gs, undefined, FM_MIN), n = mv.windowYms.length, rng = rangeLabel(mv.windowYms), cur = C.monthShort(ym);
     var h = '<div class="grid2 mvgrid">';
     // Fast Movers
     h += '<div class="panel"><div class="mvh"><h2>สินค้าหมุนเวียนเร็วที่สุด (Fast Movers)</h2><div class="hint">สต๊อกเฉลี่ย ≥ ' + FM_MIN + ' ชิ้น — หมุนบ่อย ควรเติมสต๊อกสม่ำเสมอ' + (n ? ' · ช่วง ' + esc(rng) : '') + '</div></div>';
@@ -1588,7 +1545,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     return h + '</div></div>';
   }
   /* ---------- สินค้าขายดีแยกตามกลุ่มสินค้า ---------- */
-  var PERIOD = { month: 'เฉพาะเดือนนี้', ytd: 'สะสมตั้งแต่ ม.ค.', r3: '3 เดือนล่าสุด', r6: '6 เดือนล่าสุด' };
   function tonTxt(kg) { var t = kg / 1000, a = Math.abs(t); return nf(t, a >= 100 ? 0 : a >= 1 ? 1 : 2); }
   function stockLine(x) {
     if (x.stockKg == null) return '';
@@ -1612,18 +1568,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     return t + (sub ? '<div class="stsub">' + esc(sub) + '</div>' : '');
   }
   function bestPanel(gs, canJump) {
-    var res = C.bestByGroup(core(), S.ym, S.basis, gs), n = S.bs.n, win = res.windowYms, Y = +S.ym.slice(0, 4) + 543;
+    /* ช่วงเวลา = ทุกเดือนที่มีไฟล์ D/O · สต๊อก/Day IC อ้างสต๊อกสิ้นเดือนล่าสุดที่มีข้อมูล (ไม่ขึ้นกับเดือนที่เลือกในตาราง) */
+    var stYms = Object.keys(S.stockDocs).sort(), doYms = Object.keys(S.doDocs).sort(), refYm = stYms.length ? stYms[stYms.length - 1] : doYms[doYms.length - 1];
+    var res = refYm ? C.bestByGroup(core(), refYm, 'all', gs) : { windowYms: [], days: 0, hasStock: false, groups: [] }, n = S.bs.n, win = res.windowYms;
+    var y0 = win.length ? +win[0].slice(0, 4) + 543 : 0, y1 = win.length ? +win[win.length - 1].slice(0, 4) + 543 : 0;
+    var rl = !win.length ? '–' : y0 === y1 ? rangeLabel(win) + ' ' + y0 : C.monthShort(win[0]) + ' ' + y0 + ' – ' + C.monthShort(win[win.length - 1]) + ' ' + y1;
     var h = '<div class="panel" id="bestPanel"><div class="ph"><h2>สินค้าขายดีแยกตามกลุ่มสินค้า</h2><span class="hint">จัดอันดับตามน้ำหนัก D/O ที่จัดส่งแล้ว · นับทุกรายการในรายงาน D/O</span></div>';
     h += '<div class="row bsctl">';
-    h += '<div class="field"><span class="lbl">ช่วงเวลา</span><span class="seg" role="group" aria-label="ช่วงเวลา">' + Object.keys(PERIOD).map(function (k) { return '<button data-bsb="' + k + '" aria-pressed="' + (S.basis === k) + '">' + PERIOD[k] + '</button>'; }).join('') + '</span></div>';
+    h += '<div class="field"><span class="lbl">ช่วงเวลา</span><span class="seg" role="group" aria-label="ช่วงเวลา"><button type="button" aria-pressed="true" aria-disabled="true" tabindex="-1" style="cursor:default">ทั้งหมด</button></span></div>';
     h += '<div class="field"><span class="lbl">แสดงอันดับละ</span><span class="seg" role="group" aria-label="จำนวนอันดับต่อกลุ่ม">' + BS_N.map(function (k) { return '<button data-act="gbn" data-n="' + k + '" aria-pressed="' + (n === k) + '">Top ' + k + '</button>'; }).join('') + '</span></div>';
     h += '<div class="field"><span class="lbl">กลุ่มสินค้า</span><span class="seg" role="group" aria-label="ขอบเขตกลุ่มสินค้า"><button data-scope="main" aria-pressed="' + (S.scope === 'main') + '">6 กลุ่มหลัก</button><button data-scope="all" aria-pressed="' + (S.scope === 'all') + '">ทุกกลุ่ม</button></span></div>';
-    h += '</div>' + monthChips();
-    if (!win.length) return h + '<div class="empty muted" style="padding:22px 0">ไม่มีข้อมูล D/O ในช่วงนี้ — เลือกเดือนที่มีจุดสีส้ม (มี D/O) หรือเปลี่ยนช่วงเวลา</div></div>';
+    h += '</div>';
+    if (!win.length) return h + '<div class="empty muted" style="padding:22px 0">ยังไม่มีข้อมูล D/O — อัปโหลดไฟล์ที่แท็บ “อัปเดตข้อมูล”</div></div>';
     var totKg = res.groups.reduce(function (a, g) { return a + g.kg; }, 0), risk = 0;
     res.groups.forEach(function (g) { g.items.slice(0, n).forEach(function (x) { if (x.stockKg != null && (x.stockKg <= 0 || (x.dayIC != null && x.dayIC < S.cfg.warnLow))) risk++; }); });
-    h += '<div class="hint bsinfo">ช่วง ' + esc(rangeLabel(win)) + ' ' + Y + ' (' + win.length + ' เดือน · ' + res.days + ' วันทำงาน) · D/O รวม ' + nf(tn(totKg), 1) + ' ตัน · ' + res.groups.length + ' กลุ่ม · กลุ่มเรียงตามน้ำหนัก D/O รวม · กลุ่มตามที่เลือกในหน้าภาพรวม';
-    h += res.hasStock ? ' · สต๊อก = สต๊อกสิ้นเดือน ' + esc(C.monthShort(S.ym)) + ' · Day IC = สต๊อก ÷ (D/O ในช่วง ÷ วันทำงาน)</div>' : '</div><div class="hint bsinfo">' + esc(C.ymLabel(S.ym)) + ' ยังไม่มีข้อมูลสต๊อก จึงยังไม่แสดงสต๊อกและ Day IC ของรายการ</div>';
+    h += '<div class="hint bsinfo">ช่วง ' + esc(rl) + ' (' + win.length + ' เดือน · ' + res.days + ' วันทำงาน) · D/O รวม ' + nf(tn(totKg), 1) + ' ตัน · ' + res.groups.length + ' กลุ่ม · กลุ่มเรียงตามน้ำหนัก D/O รวม · กลุ่มตามที่เลือกในหน้าภาพรวม';
+    h += res.hasStock ? ' · สต๊อก = สต๊อกสิ้นเดือน ' + esc(C.ymLabel(refYm)) + ' (ล่าสุดที่มีข้อมูล) · Day IC = สต๊อก ÷ (D/O ทั้งช่วง ÷ วันทำงาน)</div>' : '</div><div class="hint bsinfo">ยังไม่มีข้อมูลสต๊อก จึงยังไม่แสดงสต๊อกและ Day IC ของรายการ</div>';
     if (res.hasStock && risk) h += '<div class="bsrisk"><span class="tag lo">▼ เฝ้าระวัง</span> สินค้าขายดี (ใน Top ' + n + ') ที่สต๊อกต่ำหรือไม่มีสต๊อก <b>' + risk + '</b> รายการ — ดูป้ายสีในการ์ดด้านล่าง</div>';
     if (!res.groups.length) return h + '<div class="empty muted" style="padding:22px 0">ไม่มียอดส่งของกลุ่มที่เลือกในช่วงนี้</div></div>';
     h += '<div class="gcards">';
@@ -1645,14 +1605,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     var host = $('#view-items');
     if (!ready()) { host.innerHTML = '<div class="panel"><div class="empty muted">กำลังโหลดข้อมูล…</div></div>'; return; }
     var gs = {}; selGroups().forEach(function (g) { gs[g] = 1; });
-    if (!S.ym || !S.stockDocs[S.ym]) {
+    /* รวมทุกเดือน: สต๊อก = สต๊อกสิ้นเดือนล่าสุดที่มีข้อมูล · D/O = รวมทุกเดือนที่มีไฟล์ D/O */
+    var stAll = Object.keys(S.stockDocs).sort(), ALL = !!(S.items.all && stAll.length);
+    var IY = ALL ? stAll[stAll.length - 1] : S.ym, IB = ALL ? 'all' : S.basis;
+    if (!IY || !S.stockDocs[IY]) {
       var lastSt = Object.keys(S.stockDocs).sort().pop();       // เดือนล่าสุดที่มีสต๊อก → ปุ่มลัด
       host.innerHTML = '<div class="panel"><div class="empty"><h2>' + (S.ym ? esc(C.ymLabel(S.ym)) + ' ยังไม่มีข้อมูลสต๊อก' : 'เดือนนี้ยังไม่มีข้อมูลสต๊อก') + '</h2><div>เลือกเดือนที่มีข้อมูลที่หน้า “ภาพรวม” หรืออัปโหลดสต๊อกของเดือนนี้ที่แท็บ “อัปเดตข้อมูล”</div><div class="row" style="justify-content:center;margin-top:12px">' +
         (lastSt ? '<button class="btn primary" data-ym="' + lastSt + '">ดูรายการสินค้า ' + esc(C.ymLabel(lastSt)) + '</button>' : '') +
-        '<button class="btn" data-tab-go="overview">ไปหน้าภาพรวม</button></div></div></div>' + (S.ym ? bestPanel(gs, false) : '');
+        '<button class="btn" data-tab-go="overview">ไปหน้าภาพรวม</button></div></div>' + (S.ym ? '<div class="hint" style="margin:6px 0">เลือกเดือนที่มีข้อมูลสต๊อก</div>' + monthChips(true) : '') + '</div>' + soldCards() + bestPanel(gs, false);
       return;
     }
-    var res = C.itemMetrics(core(), S.ym, S.basis, gs), items = res.items, q = S.items.q.trim().toLowerCase();
+    var res = C.itemMetrics(core(), IY, IB, gs), items = res.items, q = S.items.q.trim().toLowerCase();
     var gSel = S.items.g && gs[S.items.g] ? S.items.g : '';
     var totalKg = items.reduce(function (a, x) { return a + x.stockKg; }, 0);
     var dead = items.filter(function (x) { return x.noDo; }), deadKg = dead.reduce(function (a, x) { return a + x.stockKg; }, 0);
@@ -1678,9 +1641,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     h += kpi('รายการที่มีสต๊อก', nf(items.length), 'รายการ', nf(tn(totalKg), 1) + ' ตัน');
     h += kpi('ช่วง D/O ที่ใช้เทียบ', res.windowYms.length, 'เดือน', esc(winTxt) + ' · ' + res.days + ' วันทำงาน');
     h += '</div>';
+    h += soldCards(IY, IB);
     h += bestPanel(gs, true);
-    h += moverCards(gs);
-    h += '<div class="panel" id="itemsTable"><div class="ph"><h2>รายการสินค้า · สต๊อก ' + C.ymLabel(S.ym) + '</h2><span class="hint">เทียบสต๊อกสิ้นเดือนกับ D/O ' + BASIS[S.basis] + ' · กลุ่มตามที่เลือกในหน้าภาพรวม</span></div>';
+    h += moverCards(gs, IY, IB);
+    h += '<div class="panel" id="itemsTable"><div class="ph"><h2>รายการสินค้า · ' + (ALL ? 'รวมทุกเดือน (' + esc(rangeLabel(res.windowYms)) + ') · สต๊อก ณ ' + C.ymLabel(IY) : 'สต๊อก ' + C.ymLabel(IY)) + '</h2><span class="hint">' + (ALL ? 'สต๊อกสิ้นเดือนล่าสุดที่มีข้อมูล เทียบกับ D/O รวมทุกเดือน' : 'เทียบสต๊อกสิ้นเดือนกับ D/O ' + BASIS[S.basis]) + ' · กลุ่มตามที่เลือกในหน้าภาพรวม</span></div>';
+    h += '<div class="row" style="margin-bottom:8px;gap:8px 12px"><span class="lbl">เดือน</span><span class="seg" role="group" aria-label="ช่วงของตาราง"><button data-act="itall" aria-pressed="' + ALL + '">รวมทุกเดือน</button></span><span class="hint">' + (ALL ? 'กดเลือกเดือนด้านล่างเพื่อดูทีละเดือน' : 'เลือกเดือนเพื่อดูสต๊อกสิ้นเดือนและ D/O ของเดือนนั้น หรือกด “รวมทุกเดือน”') + '</span></div><div style="margin-bottom:12px">' + monthChips(true, ALL) + '</div>';
     h += '<div class="row" style="margin-bottom:12px"><div class="field"><label for="itQ">ค้นหา</label><input class="inp" id="itQ" type="search" placeholder="รหัสหรือชื่อสินค้า" value="' + esc(S.items.q) + '"></div>';
     h += '<div class="field"><label for="itGrp">กลุ่มสินค้า</label><select id="itGrp"><option value="">ทุกกลุ่มที่เลือก</option>' + selGroups().map(function (g) { return '<option value="' + esc(g) + '"' + (g === gSel ? ' selected' : '') + '>' + esc(gname(g)) + '</option>'; }).join('') + '</select></div>';
     h += '<div class="field"><label for="itSort">เรียง</label><select id="itSort"><option value="default"' + (S.items.sort === 'default' ? ' selected' : '') + '>ไม่มี D/O ก่อน แล้วตามน้ำหนักสต๊อก</option><option value="slow"' + (S.items.sort === 'slow' ? ' selected' : '') + '>เฉพาะช้า/ค้าง (Day IC เกิน 90 วัน)</option><option value="dead"' + (S.items.sort === 'dead' ? ' selected' : '') + '>เฉพาะรายการที่ไม่มี D/O</option><option value="ic"' + (S.items.sort === 'ic' ? ' selected' : '') + '>Day IC สูงสุดก่อน</option><option value="stock"' + (S.items.sort === 'stock' ? ' selected' : '') + '>สต๊อกมากสุดก่อน</option></select></div>';
@@ -2023,9 +1988,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     if (t.hasAttribute('data-editnm')) { S.items.edit = t.getAttribute('data-editnm'); renderItems(); return; }
     if (t.hasAttribute('data-tab')) { setTab(t.getAttribute('data-tab')); return; }
     if (t.hasAttribute('data-tab-go')) { setTab(t.getAttribute('data-tab-go')); return; }
-    if (t.hasAttribute('data-ym') && !t.disabled) { S.ymAuto = false; S.ym = t.getAttribute('data-ym'); renderAll(); return; }
+    if (t.hasAttribute('data-ym') && !t.disabled) { S.items.all = false; S.ymAuto = false; S.ym = t.getAttribute('data-ym'); renderAll(); return; }
     if (t.hasAttribute('data-scope')) { S.scope = t.getAttribute('data-scope'); S.sel = null; savePrefs(); renderAll(); return; }
-    if (t.hasAttribute('data-bsb')) { var bk = t.getAttribute('data-bsb'); if (BASIS[bk]) { S.basis = bk; savePrefs(); renderAll(); } return; }
     if (t.hasAttribute('data-g')) {
       var g = t.getAttribute('data-g'), all = scopeGroups(), cur = S.sel ? new Set(S.sel) : new Set(all);
       if (cur.has(g)) { if (cur.size > 1) cur.delete(g); } else cur.add(g);
@@ -2047,6 +2011,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Core;
     } else if (act === 'save') saveStaged();
     else if (act === 'clear') { S.staged = { do: {}, stock: [] }; S.msgs = { do: [], stock: [], save: [] }; renderUpdate(); }
     else if (act === 'more') { S.items.limit += 60; renderItems(); }
+    else if (act === 'itall') { S.items.all = !S.items.all; S.items.limit = 40; renderItems(); }
     else if (act === 'gbn') { var bn = +t.getAttribute('data-n'); if (BS_N.indexOf(bn) >= 0) { S.bs.n = bn; savePrefs(); renderItems(); } }
     else if (act === 'gbjump') {          // จากการ์ดกลุ่ม → กรองตารางรายการสินค้าด้านล่างเป็นกลุ่มนั้น แล้วเลื่อนลงไป
       S.items.g = t.getAttribute('data-gc'); S.items.q = ''; S.items.min = ''; S.items.sort = 'default'; S.items.limit = 40;
